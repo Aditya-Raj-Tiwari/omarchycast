@@ -20,6 +20,10 @@ Item {
   // Hover must not steal the selection from the keyboard just because the
   // pointer happens to rest over a row. It only takes over once it actually moves.
   property bool pointerArmed: false
+  // Qt re-sends hover moves when rows shift under a resting cursor, so only
+  // travel from the first sample since the last disarm arms the pointer.
+  property var pointerAnchor: null
+  readonly property real pointerArmDistance: 6
   // Set while a "Copied" confirmation is on screen, so the launcher stays up
   // just long enough for the user to see that something happened.
   property bool confirming: false
@@ -299,6 +303,19 @@ Item {
 
   function disarmPointer() {
     root.pointerArmed = false
+    root.pointerAnchor = null
+  }
+
+  function pointerMoved(area, mouse) {
+    if (root.pointerArmed) return true
+    var p = area.mapToGlobal(mouse.x, mouse.y)
+    if (!root.pointerAnchor) {
+      root.pointerAnchor = p
+      return false
+    }
+    root.pointerArmed = Math.abs(p.x - root.pointerAnchor.x) > root.pointerArmDistance
+      || Math.abs(p.y - root.pointerAnchor.y) > root.pointerArmDistance
+    return root.pointerArmed
   }
 
   function move(delta) {
@@ -698,13 +715,13 @@ Item {
               }
 
               MouseArea {
+                id: rowMouse
                 anchors.fill: parent
                 hoverEnabled: true
                 // Only a real movement arms the pointer; entering a row because
                 // the list scrolled underneath a stationary cursor does not.
-                onPositionChanged: {
-                  root.pointerArmed = true
-                  root.selectedIndex = index
+                onPositionChanged: function (mouse) {
+                  if (root.pointerMoved(rowMouse, mouse)) root.selectedIndex = index
                 }
                 onEntered: if (root.pointerArmed) root.selectedIndex = index
                 onClicked: { root.selectedIndex = index; root.activate("primary") }
